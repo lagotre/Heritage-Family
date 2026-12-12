@@ -3,9 +3,10 @@ import { Familia, Persona, Union, esFamilia } from './datos'
 
 let cliente: SupabaseClient | undefined
 function nube() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const clave = process.env.NEXT_PUBLIC_SUPABASE_KEY
-  if (!url || !clave) throw new Error('Falta configurar la conexión con la base de datos.')
+  // Valores públicos (van también en el navegador). Las variables de entorno, si existen, mandan.
+  // TODO: cuando haya cuentas, las políticas de Supabase son las que protegen los datos.
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kykhdgvsadlxajiwxasd.supabase.co'
+  const clave = process.env.NEXT_PUBLIC_SUPABASE_KEY || 'sb_publishable_5AhSNDxzOGtwZnBdpCKkzQ_ayyBy_eV'
   return (cliente ??= createClient(url, clave))
 }
 
