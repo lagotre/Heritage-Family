@@ -1,0 +1,10 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+.vercel
+# Datos reales de la familia: nunca a GitHub
+*.xlsx
+datos/*.local.json
+respaldo*.json
