@@ -9,8 +9,15 @@
 
 Luego entra a http://localhost:3000
 
-## Datos
+## Conexión con Supabase
 
-- Los datos iniciales se leen de `datos/familia.local.json` (no se sube a GitHub).
-- Los cambios se guardan **solo en el navegador** donde se hacen. Usa **Respaldar** para descargar una copia y **Restaurar** para cargarla.
-- No publicar en internet hasta tener las cuentas y permisos (etapa 2).
+Crea un archivo `.env.local` (en Vercel van como variables de entorno):
+
+    NEXT_PUBLIC_SUPABASE_URL=...
+    NEXT_PUBLIC_SUPABASE_KEY=...   (clave publicable)
+
+## Etapa actual: evaluación
+
+La aplicación está **abierta**: quien tenga el enlace puede ver y editar. Falta agregar cuentas, aprobación y roles.
+
+Todo cambio o borrado queda copiado en la tabla `historial`, visible solo desde Supabase.

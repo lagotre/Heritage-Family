@@ -10,7 +10,7 @@ type Modo = { tipo: 'ver' } | { tipo: 'editar' } | { tipo: 'nuevo'; rel: Relacio
 type Props = {
   familia: Familia
   id: string
-  cambiar: (f: Familia) => boolean
+  cambiar: (f: Familia) => Promise<boolean>
   abrir: (id: string) => void
   cerrar: () => void
 }
@@ -80,10 +80,10 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
             )}
             <button
               className="peligro"
-              onClick={() => {
+              onClick={async () => {
                 const r = eliminar(familia, id)
                 if (typeof r === 'string') return alert(r)
-                if (confirm(`¿Eliminar la ficha de ${nombreCompleto(p)}?`) && cambiar(r)) cerrar()
+                if (confirm(`¿Eliminar la ficha de ${nombreCompleto(p)}?`) && (await cambiar(r))) cerrar()
               }}
             >
               Eliminar
@@ -96,7 +96,7 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
           titulo="Editar ficha"
           base={p}
           cancelar={() => setModo({ tipo: 'ver' })}
-          enviar={(nueva) => cambiar(guardar(familia, nueva)) && setModo({ tipo: 'ver' })}
+          enviar={async (nueva) => { if (await cambiar(guardar(familia, nueva))) setModo({ tipo: 'ver' }) }}
         />
       )}
       {modo.tipo === 'nuevo' && (
@@ -124,8 +124,8 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
           }
           etiquetaOpciones={modo.rel === 'hijo' ? '¿De qué relación?' : '¿Tienen los hijos registrados?'}
           cancelar={() => setModo({ tipo: 'ver' })}
-          enviar={(nueva, opcion) => {
-            if (cambiar(agregar(familia, id, modo.rel, nueva, opcion || undefined))) {
+          enviar={async (nueva, opcion) => {
+            if (await cambiar(agregar(familia, id, modo.rel, nueva, opcion || undefined))) {
               setModo({ tipo: 'ver' })
               abrir(nueva.id)
             }
@@ -141,7 +141,7 @@ function Formulario(props: {
   base: Persona
   opciones?: { valor: string; texto: string }[]
   etiquetaOpciones?: string
-  enviar: (p: Persona, opcion: string) => void
+  enviar: (p: Persona, opcion: string) => Promise<void>
   cancelar: () => void
 }) {
   const [p, setP] = useState(props.base)
@@ -149,6 +149,7 @@ function Formulario(props: {
   const [muere, setMuere] = useState(fechaBonita(p.fallecimiento))
   const [opcion, setOpcion] = useState(props.opciones?.[0]?.valor ?? '')
   const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
 
   const campo = (clave: 'nombre1' | 'nombre2' | 'apellido1' | 'apellido2' | 'lugarNacimiento' | 'profesion' | 'ciudad' | 'pais', etiqueta: string, obligatorio = false) => (
     <label>
@@ -157,14 +158,16 @@ function Formulario(props: {
     </label>
   )
 
-  function enviar(e: React.FormEvent) {
+  async function enviar(e: React.FormEvent) {
     e.preventDefault()
     const nacimiento = leerFecha(nace)
     const fallecimiento = leerFecha(muere)
     if (nacimiento === null || fallecimiento === null) return setError('Escribe las fechas como DD/MM/AAAA, o solo el año.')
     if (nacimiento && fallecimiento && fallecimiento.slice(0, 4) < nacimiento.slice(0, 4))
       return setError('El fallecimiento no puede ser anterior al nacimiento.')
-    props.enviar({ ...p, nombre1: p.nombre1.trim(), nacimiento, fallecimiento, fallecido: p.fallecido || Boolean(fallecimiento) }, opcion)
+    setGuardando(true)
+    await props.enviar({ ...p, nombre1: p.nombre1.trim(), nacimiento, fallecimiento, fallecido: p.fallecido || Boolean(fallecimiento) }, opcion)
+    setGuardando(false)
   }
 
   return (
@@ -219,7 +222,7 @@ function Formulario(props: {
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="acciones">
-        <button className="principal" type="submit">Guardar</button>
+        <button className="principal" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
         <button type="button" onClick={props.cancelar}>Cancelar</button>
       </div>
     </form>

@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 import Ficha from './Ficha'
 import Foto from './Foto'
 import {
-  Familia, Persona, Union, edad, esFamilia, falleció, fechaBonita, hijosDe, nombreCompleto, parejaEn, unionesDe,
+  Familia, Persona, Union, edad, falleció, fechaBonita, hijosDe, nombreCompleto, parejaEn, unionesDe,
 } from '@/lib/datos'
+import { cargar, guardarCambios } from '@/lib/nube'
 
-const CLAVE = 'legado-historico'
 const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-export default function Arbol({ inicial }: { inicial: Familia }) {
+export default function Arbol() {
   const [familia, setFamilia] = useState<Familia | null>(null)
+  const [fallo, setFallo] = useState(false)
   const [abierta, setAbierta] = useState<string | null>(null)
   const [plegadas, setPlegadas] = useState<Set<string>>(new Set())
   const [zoom, setZoom] = useState(1)
@@ -20,14 +21,17 @@ export default function Arbol({ inicial }: { inicial: Familia }) {
   const arbol = useRef<HTMLDivElement>(null)
   const arrastre = useRef<{ x: number; y: number; izq: number; arr: number } | null>(null)
 
+  const recargar = () =>
+    cargar()
+      .then((f) => { setFamilia(f); setFallo(false) })
+      .catch((e) => { console.error(e); setFallo(true) })
+
+  // Al volver a la pestaña se traen los cambios que hayan hecho otros.
   useEffect(() => {
-    let datos = inicial
-    try {
-      const guardado = JSON.parse(localStorage.getItem(CLAVE) || 'null')
-      if (esFamilia(guardado)) datos = guardado
-    } catch {}
-    setFamilia(datos)
-  }, [inicial])
+    recargar()
+    window.addEventListener('focus', recargar)
+    return () => window.removeEventListener('focus', recargar)
+  }, [])
 
   const centrar = () => {
     const l = lienzo.current
@@ -36,19 +40,26 @@ export default function Arbol({ inicial }: { inicial: Familia }) {
   const listo = familia !== null
   useEffect(() => { if (listo) centrar() }, [listo])
 
-  if (!familia) return <p className="cargando">Abriendo el álbum familiar…</p>
+  if (!familia)
+    return (
+      <p className="cargando">
+        {fallo ? <>No pudimos abrir el álbum familiar. <button onClick={recargar}>Intentar de nuevo</button></> : 'Abriendo el álbum familiar…'}
+      </p>
+    )
 
   const porId = new Map(familia.personas.map((p) => [p.id, p]))
 
-  function cambiar(f: Familia) {
+  async function cambiar(f: Familia) {
     try {
-      localStorage.setItem(CLAVE, JSON.stringify(f))
-    } catch {
-      alert('No hay espacio en este navegador para guardar más fotos. Descarga un respaldo.')
+      await guardarCambios(familia!, f)
+      setFamilia(f)
+      await recargar()
+      return true
+    } catch (e) {
+      console.error(e)
+      alert('No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.')
       return false
     }
-    setFamilia(f)
-    return true
   }
 
   function irA(id: string) {
@@ -169,17 +180,6 @@ export default function Arbol({ inicial }: { inicial: Familia }) {
     URL.revokeObjectURL(enlace.href)
   }
 
-  async function importar(archivo?: File) {
-    if (!archivo) return
-    try {
-      const datos = JSON.parse(await archivo.text())
-      if (!esFamilia(datos)) throw new Error()
-      if (confirm('Esto reemplaza el árbol de este navegador por el del respaldo. ¿Continuar?') && cambiar(datos)) setAbierta(null)
-    } catch {
-      alert('Ese archivo no es un respaldo válido.')
-    }
-  }
-
   return (
     <main>
       <header>
@@ -198,10 +198,6 @@ export default function Arbol({ inicial }: { inicial: Familia }) {
           <button onClick={() => acercar(0.15)} aria-label="Acercar">+</button>
           <button onClick={verTodo}>Ver todo</button>
           <button onClick={exportar}>Respaldar</button>
-          <label className="boton">
-            Restaurar
-            <input type="file" accept=".json" hidden onChange={(e) => { importar(e.target.files?.[0]); e.target.value = '' }} />
-          </label>
         </nav>
       </header>
 

@@ -5,9 +5,9 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: var(--papel); color: var(--tinta); font-family: var(--texto), Georgia, serif; }
 h1, h2, h3 { font-family: var(--titulos), Georgia, serif; }
-button, input, select, .boton { font: inherit; color: inherit; }
-button, .boton { cursor: pointer; background: var(--crema); border: 1px solid var(--linea); border-radius: 6px; padding: 6px 12px; }
-button:hover, .boton:hover { border-color: var(--vino); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: var(--crema); border: 1px solid var(--linea); border-radius: 6px; padding: 6px 12px; }
+button:hover { border-color: var(--vino); }
 :focus-visible { outline: 2px solid var(--vino); outline-offset: 2px; }
 .cargando { padding: 40px; text-align: center; }
 
@@ -86,5 +86,5 @@ form .casilla { display: flex; gap: 8px; align-items: center; }
   header h1 { font-size: 1.25rem; }
   header p { display: none; }
   .buscador { flex-basis: 140px; }
-  nav button, nav .boton { padding: 4px 9px; font-size: .8rem; }
+  nav button { padding: 4px 9px; font-size: .8rem; }
 }
