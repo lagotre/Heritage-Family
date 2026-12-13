@@ -8,3 +8,4 @@ next-env.d.ts
 *.xlsx
 datos/*.local.json
 respaldo*.json
+.DS_Store

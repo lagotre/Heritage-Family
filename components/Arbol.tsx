@@ -7,6 +7,13 @@ import {
 } from '@/lib/datos'
 import { cargar, guardarCambios } from '@/lib/nube'
 
+// Cada pareja tiene un color: el mismo de las líneas que llevan a sus hijos.
+const COLORES = ['#1d4ed8', '#c026d3', '#047857', '#c2410c', '#6d28d9', '#0e7490', '#be123c', '#a16207']
+const color = (id: string, i: number) => COLORES[([...id].reduce((n, c) => n + c.charCodeAt(0), 0) + i) % COLORES.length]
+const tono = (c: string) => ({ '--c': c }) as React.CSSProperties
+
+type Grupo = { u: Union; de: Persona; otro?: Persona; hijos: Persona[] }
+
 const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export default function Arbol() {
@@ -62,6 +69,11 @@ export default function Arbol() {
     }
   }
 
+  const padresDe = (p: Persona) => {
+    const u = familia!.uniones.find((x) => x.id === p.padres)
+    return u ? [u.a, u.b].map((x) => porId.get(x ?? '')).filter(Boolean).map((x) => nombreCompleto(x!)).join(' y ') : ''
+  }
+
   function irA(id: string) {
     setAbierta(id)
     setBusca('')
@@ -73,8 +85,7 @@ export default function Arbol() {
     while (actual) {
       const sup: Union | undefined = familia!.uniones.find((x) => x.id === porId.get(actual!)?.padres)
       if (!sup) break
-      abrirRamas.delete(sup.a)
-      if (sup.b) abrirRamas.delete(sup.b)
+      abrirRamas.delete(sup.id)
       actual = porId.get(sup.a)?.padres ? sup.a : (sup.b ?? sup.a)
     }
     setPlegadas(abrirRamas)
@@ -102,56 +113,99 @@ export default function Arbol() {
     </button>
   )
 
-  /** Una persona con sus parejas y, debajo, sus descendientes. */
-  function nodo(p: Persona, vistos: Set<string>): React.ReactNode {
-    if (vistos.has(p.id)) return null
-    vistos.add(p.id)
-    const uniones = unionesDe(familia!, p.id)
-    const hijos = uniones.flatMap((u) => hijosDe(familia!, u.id))
-    const plegada = plegadas.has(p.id)
+  /** Las relaciones de una persona, cada una con sus propios hijos. */
+  function grupos(p: Persona): Grupo[] {
+    const lista: Grupo[] = unionesDe(familia!, p.id).map((u) => ({
+      u, de: p, otro: porId.get(parejaEn(u, p.id) ?? ''), hijos: hijosDe(familia!, u.id),
+    }))
+    // Hijos que una pareja tiene con otra persona: se muestran aparte para no perderlos.
+    for (const { otro } of [...lista]) {
+      if (!otro) continue
+      for (const u of unionesDe(familia!, otro.id)) {
+        const hijos = hijosDe(familia!, u.id)
+        if (hijos.length && !lista.some((g) => g.u.id === u.id))
+          lista.push({ u, de: otro, otro: porId.get(parejaEn(u, otro.id) ?? ''), hijos })
+      }
+    }
+    return lista.filter((g) => g.otro || g.hijos.length)
+  }
+
+  const nombreCorto = (p: Persona) => [p.nombre1, p.nombre2].filter(Boolean).join(' ')
+
+  /** Botón "Hijos de X y Y" y, debajo, esos hijos. `arriba` los reparte en columnas. */
+  function descendencia(g: Grupo, c: string, arriba: boolean, vistos: Set<string>) {
+    if (!g.hijos.length) return null
+    const plegada = plegadas.has(g.u.id)
     return (
       <>
-        <div className="pareja">
-          {tarjeta(p)}
-          {uniones.map((u) => {
-            const o = porId.get(parejaEn(u, p.id) ?? '')
-            return o ? <div className="conyuge" key={u.id}>{tarjeta(o)}</div> : null
-          })}
-          {hijos.length > 0 && (
-            <button
-              className="plegar"
-              aria-expanded={!plegada}
-              onClick={() => {
-                const n = new Set(plegadas)
-                n.has(p.id) ? n.delete(p.id) : n.add(p.id)
-                setPlegadas(n)
-              }}
-            >
-              {plegada ? '▸' : '▾'} {hijos.length} {hijos.length === 1 ? 'hijo' : 'hijos'}
-            </button>
-          )}
-        </div>
-        {hijos.length > 0 && !plegada && (
-          <ul className="hijos">{hijos.map((h) => <li key={h.id}>{nodo(h, vistos)}</li>)}</ul>
+        <button
+          className="plegar"
+          style={tono(c)}
+          aria-expanded={!plegada}
+          onClick={() => {
+            const n = new Set(plegadas)
+            n.has(g.u.id) ? n.delete(g.u.id) : n.add(g.u.id)
+            setPlegadas(n)
+          }}
+        >
+          {plegada ? '▸' : '▾'} {g.hijos.length === 1 ? 'Hijo/a' : `${g.hijos.length} hijos`} de {nombreCorto(g.de)}
+          {g.otro ? ` y ${nombreCorto(g.otro)}` : ''}
+        </button>
+        {!plegada && (
+          <ul className={arriba ? 'ramas' : 'hijos'} style={tono(c)}>
+            {g.hijos.map((h) => <li key={h.id}>{nodo(h, arriba && g.hijos.length === 1, vistos)}</li>)}
+          </ul>
         )}
       </>
     )
   }
 
-  // Parte superior: parejas fundadoras, bajando mientras haya una sola rama.
-  const vistos = new Set<string>()
-  const cabeza: Union[] = []
-  let union: Union | undefined = familia.uniones.find((u) => u.id === familia.raiz)
-  let ramas: Persona[] = []
-  while (union) {
-    cabeza.push(union)
-    const miembros = [union.a, union.b].filter((x): x is string => Boolean(x))
-    miembros.forEach((m) => vistos.add(m))
-    const propias = [...new Set(miembros.flatMap((m) => unionesDe(familia, m)))]
-    ramas = propias.flatMap((u) => hijosDe(familia, u.id))
-    const unica: Persona | undefined = ramas.length === 1 ? ramas[0] : undefined
-    union = unica ? unionesDe(familia, unica.id).find((u) => hijosDe(familia, u.id).length) : undefined
+  /** Una persona con su pareja y, debajo, sus descendientes. Con varias parejas, una columna por cada una. */
+  function nodo(p: Persona, arriba: boolean, vistos: Set<string>, fundadores = false): React.ReactNode {
+    if (vistos.has(p.id)) return null
+    vistos.add(p.id)
+    const lista = grupos(p)
+    lista.forEach((g) => g.otro && vistos.add(g.otro.id))
+
+    if (lista.length <= 1) {
+      const g = lista[0]
+      const c = fundadores ? 'var(--tinta)' : color(p.id, 0)
+      return (
+        <>
+          <div className={`familia${g?.otro ? '' : ' sola'}`} style={tono(c)}>
+            {tarjeta(p)}
+            {g?.otro && <><i aria-label="pareja de">♥</i>{tarjeta(g.otro)}</>}
+          </div>
+          {g && descendencia(g, c, arriba, vistos)}
+        </>
+      )
+    }
+    return (
+      <>
+        <div className="familia sola" style={tono('var(--tinta)')}>{tarjeta(p)}</div>
+        <ul className="parejas">
+          {lista.map((g, i) => {
+            const c = color(p.id, i)
+            return (
+              <li key={g.u.id} style={tono(c)}>
+                <div className="familia" style={tono(c)}>
+                  {g.otro ? (
+                    <><em>Pareja de {nombreCorto(g.de)}</em>{tarjeta(g.otro)}</>
+                  ) : (
+                    <em>Falta indicar el otro padre o madre</em>
+                  )}
+                </div>
+                {descendencia(g, c, false, vistos)}
+              </li>
+            )
+          })}
+        </ul>
+      </>
+    )
   }
+
+  // El árbol empieza en la pareja fundadora.
+  const fundadora = familia.uniones.find((u) => u.id === familia.raiz)!
 
   const resultados = busca.trim()
     ? familia.personas.filter((p) => sinTildes(nombreCompleto(p)).includes(sinTildes(busca.trim()))).slice(0, 8)
@@ -185,7 +239,7 @@ export default function Arbol() {
       <header>
         <div>
           <h1>Legado Histórico</h1>
-          <p>{familia.personas.length} integrantes de la familia</p>
+          <p>{familia.personas.length} integrantes · cada color une a una pareja con sus hijos</p>
         </div>
         <div className="buscador">
           <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar un familiar…" aria-label="Buscar un familiar" />
@@ -219,13 +273,7 @@ export default function Arbol() {
         onPointerCancel={() => (arrastre.current = null)}
       >
         <div className="arbol" ref={arbol} style={{ zoom }}>
-          {cabeza.map((u) => (
-            <div className="fundadores" key={u.id}>
-              {tarjeta(porId.get(u.a)!)}
-              {u.b && <><i aria-hidden>❦</i>{tarjeta(porId.get(u.b)!)}</>}
-            </div>
-          ))}
-          {ramas.length > 0 && <ul className="ramas">{ramas.map((h) => <li key={h.id}>{nodo(h, vistos)}</li>)}</ul>}
+          {nodo(porId.get(fundadora.a)!, true, new Set(), true)}
         </div>
       </div>
 
@@ -235,6 +283,7 @@ export default function Arbol() {
           <span>Nació: {fechaBonita(globo.p.nacimiento) || 'sin dato'}</span>
           {falleció(globo.p) && <span>Falleció: {fechaBonita(globo.p.fallecimiento) || 'fecha desconocida'}</span>}
           <span>Edad: {edad(globo.p) || 'sin dato'}</span>
+          {padresDe(globo.p) && <span>Hijo/a de: {padresDe(globo.p)}</span>}
           <span>Ciudad: {globo.p.ciudad || 'sin dato'}</span>
         </div>
       )}

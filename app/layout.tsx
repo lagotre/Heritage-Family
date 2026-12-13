@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from 'next'
-import { Playfair_Display, Lora } from 'next/font/google'
+import { Poppins, Inter } from 'next/font/google'
 import './globals.css'
 
-const titulos = Playfair_Display({ subsets: ['latin'], variable: '--titulos' })
-const texto = Lora({ subsets: ['latin'], variable: '--texto' })
+const titulos = Poppins({ subsets: ['latin'], weight: ['600', '700'], variable: '--titulos' })
+const texto = Inter({ subsets: ['latin'], variable: '--texto' })
 
 export const metadata: Metadata = {
   title: 'Legado Histórico',

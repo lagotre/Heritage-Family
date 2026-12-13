@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import Foto from './Foto'
 import {
-  Familia, Persona, Relacion, agregar, edad, eliminar, fechaBonita, falleció, guardar,
+  Familia, Persona, Relacion, agregar, cambiarPadres, edad, eliminar, fechaBonita, falleció, guardar,
   hijosDe, leerFecha, nombreCompleto, nuevoId, parejaEn, unionesDe,
 } from '@/lib/datos'
 
@@ -32,11 +32,30 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
   const persona = (pid: string | null) => familia.personas.find((x) => x.id === pid)
   const uniones = unionesDe(familia, id)
   const parejas = uniones.map((u) => persona(parejaEn(u, id))).filter((x): x is Persona => Boolean(x))
-  const hijos = uniones.flatMap((u) => hijosDe(familia, u.id))
+  const hijosPorPareja = uniones
+    .map((u) => ({ u, otro: persona(parejaEn(u, id)), hijos: hijosDe(familia, u.id) }))
+    .filter((g) => g.hijos.length)
+  const sinAsignar = uniones.filter((u) => !u.b).flatMap((u) => hijosDe(familia, u.id))
   const unionPadres = familia.uniones.find((u) => u.id === p.padres)
   const padres = unionPadres ? [persona(unionPadres.a), persona(unionPadres.b)].filter((x): x is Persona => Boolean(x)) : []
   const raiz = familia.uniones.find((u) => u.id === familia.raiz)!
   const fundador = raiz.a === id || raiz.b === id
+
+  /** Parejas de padres posibles para esta persona, para corregir de quién es hijo. */
+  const opcionesPadres = () => {
+    if (!unionPadres) return []
+    const posibles = [unionPadres.a, unionPadres.b].filter((x): x is string => Boolean(x))
+    const lista = new Map<string, string>()
+    for (const de of posibles) {
+      const suyas = unionesDe(familia, de)
+      for (const u of suyas) {
+        const otro = persona(parejaEn(u, de))
+        lista.set(u.id, otro ? `${nombreCompleto(persona(de)!)} y ${nombreCompleto(otro)}` : `${nombreCompleto(persona(de)!)} (otro padre o madre sin registrar)`)
+      }
+      if (!suyas.some((u) => !u.b)) lista.set(`solo:${de}`, `${nombreCompleto(persona(de)!)} (otro padre o madre sin registrar)`)
+    }
+    return [...lista].map(([valor, texto]) => ({ valor, texto }))
+  }
 
   const enlaces = (titulo: string, lista: Persona[]) =>
     lista.length > 0 && (
@@ -70,7 +89,11 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
           </dl>
           {enlaces('Padres', padres)}
           {enlaces('Parejas', parejas)}
-          {enlaces('Hijos', hijos)}
+          {hijosPorPareja.map((g) => (
+            <div key={g.u.id}>
+              {enlaces(g.otro ? `Hijos con ${nombreCompleto(g.otro)}` : parejas.length ? 'Hijos (falta indicar el otro padre o madre)' : 'Hijos', g.hijos)}
+            </div>
+          ))}
           <div className="acciones">
             <button className="principal" onClick={() => setModo({ tipo: 'editar' })}>Editar ficha</button>
             <button onClick={() => setModo({ tipo: 'nuevo', rel: 'pareja' })}>+ Pareja</button>
@@ -95,8 +118,14 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
         <Formulario
           titulo="Editar ficha"
           base={p}
+          opciones={p.padres ? opcionesPadres() : undefined}
+          etiquetaOpciones="Hijo o hija de"
+          inicial={p.padres}
           cancelar={() => setModo({ tipo: 'ver' })}
-          enviar={async (nueva) => { if (await cambiar(guardar(familia, nueva))) setModo({ tipo: 'ver' }) }}
+          enviar={async (nueva, opcion) => {
+            const f = guardar(familia, nueva)
+            if (await cambiar(p.padres ? cambiarPadres(f, id, opcion) : f)) setModo({ tipo: 'ver' })
+          }}
         />
       )}
       {modo.tipo === 'nuevo' && (
@@ -109,23 +138,18 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
               ? [
                   ...uniones.map((u) => {
                     const o = persona(parejaEn(u, id))
-                    return { valor: u.id, texto: o ? `Con ${nombreCompleto(o)}` : 'Sin otro padre registrado' }
+                    return { valor: u.id, texto: o ? `${p.nombre1} y ${nombreCompleto(o)}` : `${p.nombre1} (otro padre o madre sin registrar)` }
                   }),
-                  ...(uniones.some((u) => !u.b) ? [] : [{ valor: '', texto: 'Sin otro padre registrado' }]),
+                  ...(uniones.length && !uniones.some((u) => !u.b) ? [{ valor: 'solo', texto: `${p.nombre1} (otro padre o madre sin registrar)` }] : []),
                 ]
-              : modo.rel === 'pareja'
-                ? [
-                    ...uniones
-                      .filter((u) => !u.b && hijosDe(familia, u.id).length)
-                      .map((u) => ({ valor: u.id, texto: 'Sí, es padre o madre de los hijos ya registrados' })),
-                    { valor: '', texto: 'No, es otra relación' },
-                  ]
-                : undefined
+              : undefined
           }
-          etiquetaOpciones={modo.rel === 'hijo' ? '¿De qué relación?' : '¿Tienen los hijos registrados?'}
+          etiquetaOpciones="¿Hijo o hija de qué pareja?"
+          casillas={modo.rel === 'pareja' ? sinAsignar : undefined}
           cancelar={() => setModo({ tipo: 'ver' })}
-          enviar={async (nueva, opcion) => {
-            if (await cambiar(agregar(familia, id, modo.rel, nueva, opcion || undefined))) {
+          enviar={async (nueva, opcion, marcados) => {
+            const union = opcion === 'solo' ? undefined : opcion || undefined
+            if (await cambiar(agregar(familia, id, modo.rel, nueva, union, marcados))) {
               setModo({ tipo: 'ver' })
               abrir(nueva.id)
             }
@@ -141,13 +165,17 @@ function Formulario(props: {
   base: Persona
   opciones?: { valor: string; texto: string }[]
   etiquetaOpciones?: string
-  enviar: (p: Persona, opcion: string) => Promise<void>
+  inicial?: string
+  casillas?: Persona[]
+  enviar: (p: Persona, opcion: string, marcados: string[]) => Promise<void>
   cancelar: () => void
 }) {
   const [p, setP] = useState(props.base)
   const [nace, setNace] = useState(fechaBonita(p.nacimiento))
   const [muere, setMuere] = useState(fechaBonita(p.fallecimiento))
-  const [opcion, setOpcion] = useState(props.opciones?.[0]?.valor ?? '')
+  // Con varias parejas no se preselecciona ninguna: hay que elegir.
+  const [opcion, setOpcion] = useState(props.inicial ?? (props.opciones?.length === 1 ? props.opciones[0].valor : ''))
+  const [marcados, setMarcados] = useState<string[]>([])
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
 
@@ -166,7 +194,7 @@ function Formulario(props: {
     if (nacimiento && fallecimiento && fallecimiento.slice(0, 4) < nacimiento.slice(0, 4))
       return setError('El fallecimiento no puede ser anterior al nacimiento.')
     setGuardando(true)
-    await props.enviar({ ...p, nombre1: p.nombre1.trim(), nacimiento, fallecimiento, fallecido: p.fallecido || Boolean(fallecimiento) }, opcion)
+    await props.enviar({ ...p, nombre1: p.nombre1.trim(), nacimiento, fallecimiento, fallecido: p.fallecido || Boolean(fallecimiento) }, opcion, marcados)
     setGuardando(false)
   }
 
@@ -176,10 +204,26 @@ function Formulario(props: {
       {props.opciones && props.opciones.length > 1 && (
         <label>
           {props.etiquetaOpciones}
-          <select value={opcion} onChange={(e) => setOpcion(e.target.value)}>
+          <select value={opcion} required onChange={(e) => setOpcion(e.target.value)}>
+            <option value="" disabled>Elige…</option>
             {props.opciones.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
           </select>
         </label>
+      )}
+      {props.casillas && props.casillas.length > 0 && (
+        <fieldset>
+          <legend>Marca SOLO los hijos que son de esta pareja</legend>
+          {props.casillas.map((h) => (
+            <label className="casilla" key={h.id}>
+              <input
+                type="checkbox"
+                checked={marcados.includes(h.id)}
+                onChange={(e) => setMarcados(e.target.checked ? [...marcados, h.id] : marcados.filter((x) => x !== h.id))}
+              />
+              {nombreCompleto(h)}
+            </label>
+          ))}
+        </fieldset>
       )}
       <div className="foto-campo">
         <Foto p={p} />

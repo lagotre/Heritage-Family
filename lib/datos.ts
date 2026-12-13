@@ -82,10 +82,10 @@ export function guardar(f: Familia, persona: Persona): Familia {
 /**
  * Agrega un familiar de `de`.
  * - hijo: en la unión `union` (o una nueva sin pareja).
- * - pareja: si `union` es una unión sin pareja, la completa (es padre/madre de esos hijos).
+ * - pareja: crea la relación y le asigna solo los `hijos` que se indiquen.
  * - padre: sube una generación desde la pareja fundadora.
  */
-export function agregar(f: Familia, de: string, rel: Relacion, nueva: Persona, union?: string): Familia {
+export function agregar(f: Familia, de: string, rel: Relacion, nueva: Persona, union?: string, hijos: string[] = []): Familia {
   let { raiz, personas, uniones } = f
   if (rel === 'hijo') {
     let destino = union
@@ -95,9 +95,11 @@ export function agregar(f: Familia, de: string, rel: Relacion, nueva: Persona, u
     }
     nueva = { ...nueva, padres: destino }
   } else if (rel === 'pareja') {
-    uniones = union
-      ? uniones.map((u) => (u.id === union ? { ...u, b: nueva.id } : u))
-      : [...uniones, { id: nuevoId(), a: de, b: nueva.id }]
+    const id = nuevoId()
+    const anteriores = new Set(personas.filter((p) => hijos.includes(p.id)).map((p) => p.padres))
+    uniones = [...uniones, { id, a: de, b: nueva.id }]
+    personas = personas.map((p) => (hijos.includes(p.id) ? { ...p, padres: id } : p))
+    uniones = sinVacias({ raiz, personas, uniones }, anteriores)
   } else {
     const id = nuevoId()
     uniones = [...uniones, { id, a: nueva.id, b: null }]
@@ -105,6 +107,27 @@ export function agregar(f: Familia, de: string, rel: Relacion, nueva: Persona, u
     raiz = id
   }
   return { raiz, personas: [...personas, nueva], uniones }
+}
+
+/** Quita las uniones sin pareja que se quedaron sin hijos. */
+function sinVacias(f: Familia, revisar: Set<string | undefined>): Union[] {
+  return f.uniones.filter(
+    (u) => !revisar.has(u.id) || u.b !== null || u.id === f.raiz || f.personas.some((p) => p.padres === u.id),
+  )
+}
+
+/** Cambia de quién es hijo alguien. `destino` es el id de una unión, o "solo:<id>" para un solo padre o madre. */
+export function cambiarPadres(f: Familia, id: string, destino: string): Familia {
+  const anterior = f.personas.find((p) => p.id === id)?.padres
+  if (!destino || destino === anterior) return f
+  let uniones = f.uniones
+  if (destino.startsWith('solo:')) {
+    const de = destino.slice(5)
+    destino = nuevoId()
+    uniones = [...uniones, { id: destino, a: de, b: null }]
+  }
+  const personas = f.personas.map((p) => (p.id === id ? { ...p, padres: destino } : p))
+  return { ...f, personas, uniones: sinVacias({ ...f, personas, uniones }, new Set([anterior])) }
 }
 
 /** Devuelve la familia sin esa persona, o un texto explicando por qué no se puede. */
