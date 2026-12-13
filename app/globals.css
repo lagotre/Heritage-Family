@@ -24,41 +24,21 @@ input:not([type=checkbox], [type=file]), select { width: 100%; padding: 7px 10px
 .buscador li button { width: 100%; text-align: left; border: 0; border-radius: 0; }
 
 .lienzo { flex: 1; overflow: auto; cursor: grab; }
-.arbol { width: max-content; min-width: 100%; padding: 24px 24px 80px; display: flex; flex-direction: column; align-items: center; }
+.arbol { position: relative; margin: 28px 40px 90px; }
+.arbol svg { position: absolute; inset: 0; overflow: visible; fill: none; stroke-linecap: round; pointer-events: none; }
+.arbol svg .hoja { fill: #22a357; stroke: none; opacity: .6; }
 
-/* Una pareja es un bloque del color que luego bajan las líneas hacia sus hijos. */
-.familia { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; border: 3px solid var(--c); border-radius: 14px; background: color-mix(in srgb, var(--c) 9%, white); }
-.familia.sola { padding: 0; border: 0; background: none; }
-.familia i { font-style: normal; color: var(--c); line-height: 1; font-size: 1.05rem; }
-.familia em { font-style: normal; font-weight: 600; font-size: .72rem; color: var(--c); max-width: 172px; text-align: center; }
-.plegar { margin-top: 6px; font-size: .72rem; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: var(--c); border-color: var(--c); color: var(--blanco); max-width: 200px; line-height: 1.3; }
+/* Persona: foto redonda con el color de su pareja y el nombre debajo. */
+.tarjeta { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; padding: 0; border: 0; background: none; border-radius: 14px; text-align: center; }
+.tarjeta .foto { width: 76px; height: 76px; font-size: 1.3rem; border-width: 3px; }
+.tarjeta:hover .foto { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 30%, white); }
+.tarjeta span:last-child { display: flex; flex-direction: column; line-height: 1.2; max-width: 100%; max-height: 82px; overflow: hidden; overflow-wrap: anywhere; background: var(--fondo); border-radius: 6px; padding: 0 3px; }
+.tarjeta b { font-size: .84rem; }
+.tarjeta small { font-size: .7rem; color: var(--suave); }
+.tarjeta.activa .foto { box-shadow: 0 0 0 5px var(--acento); }
 
-ul.ramas, ul.hijos, ul.parejas { list-style: none; }
-/* Columnas: hijos de los fundadores, y las parejas de quien ha tenido más de una. */
-ul.ramas, ul.parejas { display: flex; align-items: flex-start; justify-content: center; padding-top: 22px; position: relative; }
-ul.parejas { --linea: var(--tinta); }
-ul.ramas { --linea: var(--c); }
-ul.ramas::before, ul.parejas::before { content: ''; position: absolute; top: 0; left: 50%; height: 22px; border-left: 3px solid var(--linea); }
-ul.ramas > li, ul.parejas > li { --trazo: var(--c); position: relative; padding: 22px 9px 0; display: flex; flex-direction: column; align-items: center; }
-ul.parejas > li { --trazo: var(--tinta); }
-ul.ramas > li::before, ul.parejas > li::before { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: 3px solid var(--trazo); }
-ul.ramas > li:first-child::before, ul.parejas > li:first-child::before { left: 50%; }
-ul.ramas > li:last-child::before, ul.parejas > li:last-child::before { right: 50%; }
-ul.ramas > li:only-child::before { display: none; }
-ul.ramas > li::after, ul.parejas > li::after { content: ''; position: absolute; top: 0; left: 50%; height: 22px; border-left: 3px solid var(--trazo); }
-
-/* Más abajo, los hijos van en lista vertical, unidos por el color de sus padres. */
-ul.hijos { align-self: stretch; margin-left: 10px; padding-top: 4px; }
-ul.hijos > li { position: relative; padding: 8px 0 0 20px; display: flex; flex-direction: column; align-items: flex-start; }
-ul.hijos > li::before { content: ''; position: absolute; left: 0; top: -4px; bottom: 0; border-left: 3px solid var(--c); }
-ul.hijos > li:last-child::before { bottom: auto; height: 46px; }
-ul.hijos > li::after { content: ''; position: absolute; left: 0; top: 42px; width: 20px; border-top: 3px solid var(--c); }
-
-.tarjeta { display: flex; align-items: center; gap: 8px; width: 176px; min-height: 60px; padding: 5px 8px; text-align: left; border: 1.5px solid var(--borde); box-shadow: 0 2px 6px rgb(15 23 42 / .1); }
-.tarjeta span:last-child { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
-.tarjeta b { font-size: .86rem; }
-.tarjeta small { font-size: .72rem; color: var(--suave); }
-.tarjeta.activa { border-color: var(--acento); background: #e0e7ff; box-shadow: 0 0 0 3px var(--acento); }
+.corazon { position: absolute; translate: -50% -50%; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--blanco); border: 2px solid currentColor; font-size: .85rem; line-height: 1; }
+.plegar { position: absolute; translate: -50% 0; white-space: nowrap; font-size: .68rem; font-weight: 600; padding: 1px 8px; border-radius: 20px; border: 2px solid var(--fondo); color: var(--blanco); line-height: 1.5; }
 
 .foto { flex: none; width: 46px; height: 46px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font-weight: 700; background: color-mix(in srgb, var(--c, var(--acento)) 18%, white); color: var(--c, var(--acento)); border: 2px solid var(--c, var(--acento)); }
 .foto.difunto { filter: grayscale(1); }
@@ -87,22 +67,11 @@ form .casilla { display: flex; gap: 8px; align-items: center; }
 .foto-campo input { max-width: 240px; }
 .error { color: var(--alerta); font-size: .85rem; }
 
-/* En celular todo va en una sola línea hacia abajo: una rama después de otra. */
 @media (max-width: 700px) {
   header { gap: 6px; padding: 8px 10px; }
   header h1 { font-size: 1.2rem; }
   header p { display: none; }
   .buscador { flex-basis: 140px; }
   nav button { padding: 4px 9px; font-size: .8rem; }
-  .arbol { width: auto; align-items: flex-start; padding: 14px 12px 60px; }
-  ul.ramas, ul.parejas { flex-direction: column; align-items: flex-start; justify-content: flex-start; padding-top: 4px; margin-left: 10px; }
-  ul.ramas::before, ul.parejas::before { display: none; }
-  ul.ramas > li, ul.parejas > li { align-items: flex-start; padding: 10px 0 0 20px; }
-  ul.ramas > li::before, ul.parejas > li::before,
-  ul.ramas > li:first-child::before, ul.parejas > li:first-child::before,
-  ul.ramas > li:last-child::before, ul.parejas > li:last-child::before { display: block; left: 0; right: auto; top: -4px; bottom: 0; border-top: 0; border-left: 3px solid var(--trazo); }
-  ul.ramas > li:last-child::before, ul.parejas > li:last-child::before { bottom: auto; height: 48px; }
-  ul.ramas > li::after, ul.parejas > li::after { left: 0; top: 44px; width: 20px; height: 0; border-left: 0; border-top: 3px solid var(--trazo); }
+  .arbol { margin: 16px 20px 70px; }
 }
-
-ul.parejas > li::after { border-color: var(--c); }

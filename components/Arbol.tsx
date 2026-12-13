@@ -3,16 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import Ficha from './Ficha'
 import Foto from './Foto'
 import {
-  Familia, Persona, Union, edad, falleció, fechaBonita, hijosDe, nombreCompleto, parejaEn, unionesDe,
+  Familia, Persona, Union, edad, falleció, fechaBonita, nombreCompleto, parejaEn, unionesDe,
 } from '@/lib/datos'
 import { cargar, guardarCambios } from '@/lib/nube'
-
-// Cada pareja tiene un color: el mismo de las líneas que llevan a sus hijos.
-const COLORES = ['#1d4ed8', '#c026d3', '#047857', '#c2410c', '#6d28d9', '#0e7490', '#be123c', '#a16207']
-const color = (id: string, i: number) => COLORES[([...id].reduce((n, c) => n + c.charCodeAt(0), 0) + i) % COLORES.length]
-const tono = (c: string) => ({ '--c': c }) as React.CSSProperties
-
-type Grupo = { u: Union; de: Persona; otro?: Persona; hijos: Persona[] }
+import { ALTO, ANCHO, dibujar } from '@/lib/dibujo'
 
 const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
@@ -42,7 +36,10 @@ export default function Arbol() {
 
   const centrar = () => {
     const l = lienzo.current
-    if (l) l.scrollTo({ left: (l.scrollWidth - l.clientWidth) / 2, top: 0 })
+    const fundadores = l?.querySelector<HTMLElement>('.tarjeta')
+    if (!l || !fundadores) return
+    const r = fundadores.getBoundingClientRect()
+    l.scrollTo({ left: l.scrollLeft + r.left + r.width - l.clientWidth / 2, top: 0 })
   }
   const listo = familia !== null
   useEffect(() => { if (listo) centrar() }, [listo])
@@ -92,8 +89,10 @@ export default function Arbol() {
     setTimeout(() => document.getElementById(`p-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' }), 50)
   }
 
-  const tarjeta = (p: Persona) => (
+  const tarjeta = (p: Persona, x: number, y: number, c: string) => (
     <button
+      key={p.id}
+      style={{ left: x, top: y, width: ANCHO, height: ALTO, '--c': c } as React.CSSProperties}
       id={`p-${p.id}`}
       className={`tarjeta${abierta === p.id ? ' activa' : ''}`}
       onClick={() => { setGlobo(null); setAbierta(p.id) }}
@@ -113,99 +112,12 @@ export default function Arbol() {
     </button>
   )
 
-  /** Las relaciones de una persona, cada una con sus propios hijos. */
-  function grupos(p: Persona): Grupo[] {
-    const lista: Grupo[] = unionesDe(familia!, p.id).map((u) => ({
-      u, de: p, otro: porId.get(parejaEn(u, p.id) ?? ''), hijos: hijosDe(familia!, u.id),
-    }))
-    // Hijos que una pareja tiene con otra persona: se muestran aparte para no perderlos.
-    for (const { otro } of [...lista]) {
-      if (!otro) continue
-      for (const u of unionesDe(familia!, otro.id)) {
-        const hijos = hijosDe(familia!, u.id)
-        if (hijos.length && !lista.some((g) => g.u.id === u.id))
-          lista.push({ u, de: otro, otro: porId.get(parejaEn(u, otro.id) ?? ''), hijos })
-      }
-    }
-    return lista.filter((g) => g.otro || g.hijos.length)
+  const dibujo = dibujar(familia, plegadas)
+  const alternar = (union: string) => {
+    const n = new Set(plegadas)
+    n.has(union) ? n.delete(union) : n.add(union)
+    setPlegadas(n)
   }
-
-  const nombreCorto = (p: Persona) => [p.nombre1, p.nombre2].filter(Boolean).join(' ')
-
-  /** Botón "Hijos de X y Y" y, debajo, esos hijos. `arriba` los reparte en columnas. */
-  function descendencia(g: Grupo, c: string, arriba: boolean, vistos: Set<string>) {
-    if (!g.hijos.length) return null
-    const plegada = plegadas.has(g.u.id)
-    return (
-      <>
-        <button
-          className="plegar"
-          style={tono(c)}
-          aria-expanded={!plegada}
-          onClick={() => {
-            const n = new Set(plegadas)
-            n.has(g.u.id) ? n.delete(g.u.id) : n.add(g.u.id)
-            setPlegadas(n)
-          }}
-        >
-          {plegada ? '▸' : '▾'} {g.hijos.length === 1 ? 'Hijo/a' : `${g.hijos.length} hijos`} de {nombreCorto(g.de)}
-          {g.otro ? ` y ${nombreCorto(g.otro)}` : ''}
-        </button>
-        {!plegada && (
-          <ul className={arriba ? 'ramas' : 'hijos'} style={tono(c)}>
-            {g.hijos.map((h) => <li key={h.id}>{nodo(h, arriba && g.hijos.length === 1, vistos)}</li>)}
-          </ul>
-        )}
-      </>
-    )
-  }
-
-  /** Una persona con su pareja y, debajo, sus descendientes. Con varias parejas, una columna por cada una. */
-  function nodo(p: Persona, arriba: boolean, vistos: Set<string>, fundadores = false): React.ReactNode {
-    if (vistos.has(p.id)) return null
-    vistos.add(p.id)
-    const lista = grupos(p)
-    lista.forEach((g) => g.otro && vistos.add(g.otro.id))
-
-    if (lista.length <= 1) {
-      const g = lista[0]
-      const c = fundadores ? 'var(--tinta)' : color(p.id, 0)
-      return (
-        <>
-          <div className={`familia${g?.otro ? '' : ' sola'}`} style={tono(c)}>
-            {tarjeta(p)}
-            {g?.otro && <><i aria-label="pareja de">♥</i>{tarjeta(g.otro)}</>}
-          </div>
-          {g && descendencia(g, c, arriba, vistos)}
-        </>
-      )
-    }
-    return (
-      <>
-        <div className="familia sola" style={tono('var(--tinta)')}>{tarjeta(p)}</div>
-        <ul className="parejas">
-          {lista.map((g, i) => {
-            const c = color(p.id, i)
-            return (
-              <li key={g.u.id} style={tono(c)}>
-                <div className="familia" style={tono(c)}>
-                  {g.otro ? (
-                    <><em>Pareja de {nombreCorto(g.de)}</em>{tarjeta(g.otro)}</>
-                  ) : (
-                    <em>Falta indicar el otro padre o madre</em>
-                  )}
-                </div>
-                {descendencia(g, c, false, vistos)}
-              </li>
-            )
-          })}
-        </ul>
-      </>
-    )
-  }
-
-  // El árbol empieza en la pareja fundadora.
-  const fundadora = familia.uniones.find((u) => u.id === familia.raiz)!
 
   const resultados = busca.trim()
     ? familia.personas.filter((p) => sinTildes(nombreCompleto(p)).includes(sinTildes(busca.trim()))).slice(0, 8)
@@ -215,14 +127,14 @@ export default function Arbol() {
   function acercar(paso: number) {
     const l = lienzo.current!
     const centro = (l.scrollLeft + l.clientWidth / 2) / l.scrollWidth
-    setZoom((z) => Math.max(0.3, Math.min(1.6, z + paso)))
+    setZoom((z) => Math.max(0.1, Math.min(1.6, z + paso)))
     setTimeout(() => (l.scrollLeft = centro * l.scrollWidth - l.clientWidth / 2), 30)
   }
 
   function verTodo() {
     const l = lienzo.current, a = arbol.current
     if (!l || !a) return
-    setZoom(Math.max(0.3, Math.min(1, (l.clientWidth / a.scrollWidth) * zoom * 0.98)))
+    setZoom(Math.max(0.1, Math.min(1, (l.clientWidth - 40) / dibujo.ancho)))
     setTimeout(centrar, 50)
   }
 
@@ -272,8 +184,30 @@ export default function Arbol() {
         onPointerUp={() => (arrastre.current = null)}
         onPointerCancel={() => (arrastre.current = null)}
       >
-        <div className="arbol" ref={arbol} style={{ zoom }}>
-          {nodo(porId.get(fundadora.a)!, true, new Set(), true)}
+        <div className="arbol" ref={arbol} style={{ zoom, width: dibujo.ancho, height: dibujo.alto }}>
+          <svg width={dibujo.ancho} height={dibujo.alto} aria-hidden>
+            {dibujo.ramas.map((r, i) => <path key={i} d={r.d} stroke={r.color} strokeWidth={r.grosor} />)}
+            {dibujo.hojas.map((h, i) => (
+              <path key={i} className="hoja" transform={`translate(${h.x} ${h.y}) rotate(${h.giro}) scale(${h.tam})`} d="M0 0 C4 -8 15 -9 20 0 C15 9 4 8 0 0 Z" />
+            ))}
+          </svg>
+          {dibujo.nodos.map((n) => tarjeta(n.p, n.x, n.y, n.color))}
+          {dibujo.corazones.map((h, i) => (
+            <span key={i} className="corazon" style={{ left: h.x, top: h.y, color: h.color }} aria-hidden>♥</span>
+          ))}
+          {dibujo.botones.map((b) => (
+            <button
+              key={b.union}
+              className="plegar"
+              style={{ left: b.x, top: b.y, background: b.color }}
+              title={b.titulo}
+              aria-label={`${b.abierto ? 'Ocultar' : 'Mostrar'} ${b.titulo}`}
+              aria-expanded={b.abierto}
+              onClick={() => alternar(b.union)}
+            >
+              {b.abierto ? '▾' : '▸'} {b.texto}
+            </button>
+          ))}
         </div>
       </div>
 
