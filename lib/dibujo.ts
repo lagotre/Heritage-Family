@@ -6,7 +6,7 @@ export const ALTO = 162 // foto + nombre
 export const FOTO = 76
 const PAREJA = 44 // espacio entre dos personas de una pareja (ahí va el corazón)
 const HERMANOS = 26
-const FILA = 270 // distancia entre generaciones
+const FILA = 344 // distancia entre generaciones
 
 // Cada pareja tiene un color: el mismo de las ramas que llevan a sus hijos.
 const COLORES = ['#1d4ed8', '#c026d3', '#047857', '#c2410c', '#6d28d9', '#0e7490', '#be123c', '#a16207']
@@ -62,7 +62,7 @@ export function dibujar(f: Familia, plegadas: Set<string>): Dibujo {
 
     const ramas: Rama[] = lista.map((g, i) => ({
       ...g,
-      color: raiz && i === 0 ? COLOR_RAIZ : color(p.id, i),
+      color: raiz && g.u.id === f.raiz ? COLOR_RAIZ : color(p.id, i),
       iDe: fila.indexOf(g.de),
       iOtro: g.otro ? fila.indexOf(g.otro) : -1,
       sub: [],
@@ -121,8 +121,9 @@ export function dibujar(f: Familia, plegadas: Set<string>): Dibujo {
       const n = g.hijos.length
       const cuantos = n === 1 ? '1 hijo/a' : `${n} hijos`
       const texto = b.grupos.length > 1 ? (g.otro ? `${n} con ${corto(g.otro)}` : `${n} sin otro registrado`) : cuantos
-      const by = y + ALTO + 16
-      const bus = y + ALTO + 46 + k * 16
+      // Primero todas las etiquetas, escalonadas; debajo las líneas horizontales, cada una a su altura.
+      const by = y + ALTO + 10 + k * 26
+      const bus = y + ALTO + 18 + b.grupos.length * 26 + k * 24
       d.botones.push({
         union: g.u.id, x: ax, y: by, color: g.color, abierto, texto,
         titulo: `${cuantos} de ${corto(g.de)}${g.otro ? ` y ${corto(g.otro)}` : ' (otro padre o madre sin registrar)'}`,
@@ -151,8 +152,8 @@ export function dibujar(f: Familia, plegadas: Set<string>): Dibujo {
           })
           for (let t = 1; t * 150 < Math.abs(dx) - 60; t++) hoja(ax + s * t * 150, bus - comba / 2, t % 2 ? -55 : 55, 0.8)
         }
-        hoja(cx + 1, bus + 40, dx < 0 ? -150 : -30)
-        hoja(cx - 1, bus + 62, dx < 0 ? -40 : -140, 0.8)
+        if (bus + 46 < cy) hoja(cx + 1, bus + 40, dx < 0 ? -150 : -30)
+        if (bus + 70 < cy) hoja(cx - 1, bus + 62, dx < 0 ? -40 : -140, 0.8)
         ubicar(sub, hx, cy)
         hx += sub.ancho + HERMANOS
       }

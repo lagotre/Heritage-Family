@@ -83,7 +83,7 @@ export default function Ficha({ familia, id, cambiar, abrir, cerrar }: Props) {
             {falleció(p) && dato('Fallecimiento', fechaBonita(p.fallecimiento) || 'Fecha desconocida')}
             {dato('Edad', edad(p) && (falleció(p) ? `vivió ${edad(p)}` : edad(p)))}
             {dato('Lugar de nacimiento', p.lugarNacimiento)}
-            {dato('Profesión', p.profesion)}
+            {dato('Ocupación', p.profesion)}
             {dato('Ciudad', p.ciudad)}
             {dato('País', p.pais)}
           </dl>
@@ -259,7 +259,7 @@ function Formulario(props: {
         Ya falleció (aunque no se sepa la fecha)
       </label>
       {campo('lugarNacimiento', 'Lugar de nacimiento')}
-      {campo('profesion', 'Profesión')}
+      {campo('profesion', 'Ocupación')}
       <div className="dos">
         {campo('ciudad', 'Ciudad')}
         {campo('pais', 'País')}
